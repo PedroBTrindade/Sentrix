@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
 import Banners from '../components/Banners.jsx';
 import DoorScene from '../components/DoorScene.jsx';
@@ -11,37 +11,37 @@ export default function Simulation() {
   const { id } = useParams();
   const nav = useNavigate();
   const notify = useToast();
-  const { doors, events, ready, offset, refresh } = useEstado();
+  const { doors, events, ready, offset, mutate, patchDoor } = useEstado();
   const door = doors.find(d => String(d.id) === id);
 
   const [shaking, setShaking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [slider, setSlider] = useState(null); // valor local enquanto a pessoa arrasta
   const [now, setNow] = useState(Date.now());
-  const shakeTimer = useRef();
 
   // Relógio local para a contagem regressiva do "Destravar 5 s".
   useEffect(() => { const i = setInterval(() => setNow(Date.now()), 250); return () => clearInterval(i); }, []);
-  useEffect(() => () => clearTimeout(shakeTimer.current), []);
 
   if (!ready) return <div className="card mut">Carregando…</div>;
   if (!door) return <Navigate to="/" replace />;
 
   const act = async (path, body, method = 'POST') => {
     setBusy(true);
-    try { const r = await api(path, { method, body }); await refresh(); return r; }
-    catch (e) { notify('danger', e.message); await refresh(); }
+    try { return await mutate(() => api(path, { method, body })); }
+    catch (e) { notify('danger', e.message); }
     finally { setBusy(false); }
   };
   const base = '/portas/' + door.id;
 
-  const clickDoor = async () => {
-    const r = await act(base + '/porta');
-    if (r?.negado) {
-      setShaking(true);
-      clearTimeout(shakeTimer.current);
-      shakeTimer.current = setTimeout(() => setShaking(false), 450);
-    }
+  // A tela reage na hora (sem esperar a rede); o servidor confirma em seguida.
+  const clickDoor = () => {
+    if (door.locked && !door.open) setShaking(true);
+    else patchDoor(door.id, { open: !door.open });
+    act(base + '/porta');
+  };
+  const toggleLock = () => {
+    if (!door.noPower && !(door.open && !door.locked)) patchDoor(door.id, { locked: !door.locked, until: null });
+    act(base + '/trancar', { locked: !door.locked });
   };
   const remaining = door.until ? Math.max(0, Math.ceil((door.until - (now + offset)) / 1000)) : 0;
   const bat = slider ?? door.bat;
@@ -65,13 +65,13 @@ export default function Simulation() {
 
       <div className="card">
         <div className="mut center" style={{ marginTop: 0 }}>{door.name} · {door.place}</div>
-        <DoorScene door={door} shaking={shaking} onClick={clickDoor} />
+        <DoorScene door={door} shaking={shaking} onShakeEnd={() => setShaking(false)} onClick={clickDoor} />
         <div className="floor" />
         <div className="status">{door.noPower ? 'Sem energia' : doorText(door)}</div>
         <p className="mut center" style={{ margin: '0 0 12px' }}>
           {door.locked && !door.open ? 'Porta trancada: clique nela para testar.' : 'Clique na porta para abrir ou fechar.'}
         </p>
-        <button className="main" disabled={busy} onClick={() => act(base + '/trancar', { locked: !door.locked })}>
+        <button className="main" disabled={busy} onClick={toggleLock}>
           {door.locked ? '🔓 Destrancar' : '🔒 Trancar'}
         </button>
         {door.open && <p className="mut">Feche a porta antes de trancar.</p>}
