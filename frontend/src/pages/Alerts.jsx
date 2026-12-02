@@ -1,12 +1,11 @@
 import { useEffect, useState } from 'react';
-import Banners from '../components/Banners.jsx';
 import { useEstado } from '../state.jsx';
 import { useToast } from '../toast.jsx';
 import { api } from '../api.js';
 import { fmtDay, fmtTime, ICON } from '../util.js';
 
 export default function Alerts() {
-  const { doors, events, alerts, markSeen, refresh } = useEstado();
+  const { events, alerts, markSeen, refresh } = useEstado();
   const notify = useToast();
   const [all, setAll] = useState(false);
   const list = all ? events : alerts;
@@ -29,7 +28,6 @@ export default function Alerts() {
         <button className={'tab' + (!all ? ' on' : '')} onClick={() => setAll(false)}>Alertas</button>
         <button className={'tab' + (all ? ' on' : '')} onClick={() => setAll(true)}>Toda atividade</button>
       </div>
-      <Banners doors={doors} />
       {list.length ? list.map(a => (
         <div key={a.id} className={'card alert ' + (a.type === 'tentativa' || a.type === 'info' ? '' : a.type)}>
           <div>{(ICON[a.type] || '🔔') + ' '}<b>{a.text}</b></div>

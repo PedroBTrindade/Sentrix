@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
-import Banners from '../components/Banners.jsx';
 import DoorScene from '../components/DoorScene.jsx';
 import { useEstado } from '../state.jsx';
 import { useToast } from '../toast.jsx';
@@ -61,7 +60,6 @@ export default function Simulation() {
           {doors.map(d => <Link key={d.id} to={'/portas/' + d.id} className={'tab' + (d.id === door.id ? ' on' : '')}>{d.name}</Link>)}
         </div>
       )}
-      <Banners doors={[door]} />
 
       <div className="card">
         <div className="mut center" style={{ marginTop: 0 }}>{door.name} · {door.place}</div>

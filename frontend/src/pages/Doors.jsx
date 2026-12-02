@@ -1,11 +1,10 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import Banners from '../components/Banners.jsx';
 import { useAuth } from '../auth.jsx';
 import { useEstado } from '../state.jsx';
 import { useToast } from '../toast.jsx';
 import { api } from '../api.js';
-import { doorText } from '../util.js';
+import { doorText, LOW } from '../util.js';
 
 const DEMO_CODE = 'ESC-4821';
 
@@ -35,7 +34,6 @@ export default function Doors() {
     <div>
       <h2>Minhas Portas</h2>
       <p className="mut" style={{ marginTop: -6 }}>Bem-vindo de volta, {user.name}</p>
-      <Banners doors={doors} />
 
       {!ready && <div className="card mut">Carregando portas…</div>}
       {ready && doors.length === 0 && <div className="card mut">Nenhuma porta cadastrada. Adicione uma abaixo.</div>}
@@ -45,7 +43,8 @@ export default function Doors() {
           <div>
             <b>{d.locked ? '🔒' : '🔓'} {d.name}</b>
             <div className="mut">{d.place} · <span style={{ color: 'var(--ok)' }}>Online</span> · {doorText(d)}</div>
-            <div className="mut">{d.emerg ? '⚡' : '🔋'} {d.bat}%</div>
+            <div className="mut">{d.noPower ? '🚫 Sem energia' : d.emerg ? '⚡ Emergência' : '🔌 Rede'} · {d.bat}%</div>
+            <div className="bar slim"><i className={d.bat <= LOW ? 'low' : ''} style={{ width: d.bat + '%' }} /></div>
           </div>
           <Link className="btn" to={'/portas/' + d.id}>Abrir simulação</Link>
         </div>
