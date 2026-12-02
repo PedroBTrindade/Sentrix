@@ -17,10 +17,13 @@ export function EstadoProvider({ children }) {
   const [offset, setOffset] = useState(0); // relógio do servidor - relógio local
   const [seen, setSeenState] = useState(readSeen);
   const lastEvent = useRef(null);
+  const epoch = useRef(0); // muda a cada início/fim de ação: descarta leituras que começaram antes
 
   const refresh = useCallback(async () => {
+    const mine = epoch.current;
     try {
       const e = await api('/estado');
+      if (mine !== epoch.current) return; // resposta velha, uma ação aconteceu no meio
       setOffset(e.now - Date.now());
       setDoors(e.doors);
       setEvents(e.events);
@@ -35,6 +38,16 @@ export function EstadoProvider({ children }) {
     } catch { /* 401 é tratado no api.js; falha de rede tenta de novo no próximo ciclo */ }
   }, [notify]);
 
+  /** Roda uma ação (POST/DELETE) e depois ressincroniza com o servidor, mesmo se der erro. */
+  const mutate = useCallback(async fn => {
+    epoch.current++;
+    try { return await fn(); }
+    finally { epoch.current++; await refresh(); }
+  }, [refresh]);
+
+  /** Atualização otimista: a tela responde na hora; o refresh seguinte confirma ou desfaz. */
+  const patchDoor = useCallback((id, patch) => setDoors(ds => ds.map(d => (d.id === id ? { ...d, ...patch } : d))), []);
+
   useEffect(() => {
     refresh();
     const i = setInterval(refresh, 1500);
@@ -48,5 +61,5 @@ export function EstadoProvider({ children }) {
     if (top > seen) { setSeenState(top); try { localStorage.setItem(SEEN_KEY, String(top)); } catch { /* ignore */ } }
   }, [alerts, seen]);
 
-  return <Ctx.Provider value={{ doors, events, alerts, unread, markSeen, ready, offset, refresh }}>{children}</Ctx.Provider>;
+  return <Ctx.Provider value={{ doors, events, alerts, unread, markSeen, ready, offset, refresh, mutate, patchDoor }}>{children}</Ctx.Provider>;
 }

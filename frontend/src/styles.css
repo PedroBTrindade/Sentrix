@@ -74,4 +74,3 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .auth{padding-top:6px}
 .logo-wrap{display:flex;justify-content:center;margin:10px 0 6px}
 
-@media (prefers-reduced-motion:reduce){.door,.frame,.bar i{transition:none}.toast,.door.shake{animation:none}}
