@@ -7,16 +7,18 @@ export const useEstado = () => useContext(Ctx);
 
 const SEEN_KEY = 'sx_seen_alert';
 const readSeen = () => { try { return Number(localStorage.getItem(SEEN_KEY)) || 0; } catch { return 0; } };
+const toastType = t => (t === 'danger' || t === 'suspeita' ? 'danger' : t === 'warn' ? 'warn' : 'ok');
 
-/** Busca /api/estado a cada 1,5 s. O servidor calcula bateria e auto-trava na leitura. */
+/** Busca /api/estado a cada 1,5 s. O servidor calcula bateria, auto-trava e dispara os alertas. */
 export function EstadoProvider({ children }) {
   const notify = useToast();
   const [doors, setDoors] = useState([]);
   const [events, setEvents] = useState([]);
+  const [alerts, setAlerts] = useState([]);
   const [ready, setReady] = useState(false);
   const [offset, setOffset] = useState(0); // relógio do servidor - relógio local
   const [seen, setSeenState] = useState(readSeen);
-  const lastEvent = useRef(null);
+  const lastAlert = useRef(null);
   const epoch = useRef(0); // muda a cada início/fim de ação: descarta leituras que começaram antes
 
   const refresh = useCallback(async () => {
@@ -27,14 +29,14 @@ export function EstadoProvider({ children }) {
       setOffset(e.now - Date.now());
       setDoors(e.doors);
       setEvents(e.events);
+      setAlerts(e.alerts);
       setReady(true);
-      // Toast para alertas novos (o primeiro carregamento só marca o ponto de partida).
-      const top = e.events.length ? e.events[0].id : 0;
-      if (lastEvent.current !== null) {
-        e.events.filter(x => x.id > lastEvent.current && x.alert).reverse()
-          .forEach(x => notify(x.type === 'danger' ? 'danger' : x.type === 'warn' ? 'warn' : 'ok', x.text));
+      // Toast para cada alerta novo (o primeiro carregamento só marca o ponto de partida).
+      const top = e.alerts.length ? e.alerts[0].id : 0;
+      if (lastAlert.current !== null) {
+        e.alerts.filter(x => x.id > lastAlert.current).reverse().forEach(x => notify(toastType(x.type), x.text));
       }
-      lastEvent.current = Math.max(lastEvent.current ?? 0, top);
+      lastAlert.current = Math.max(lastAlert.current ?? 0, top);
     } catch { /* 401 é tratado no api.js; falha de rede tenta de novo no próximo ciclo */ }
   }, [notify]);
 
@@ -54,12 +56,11 @@ export function EstadoProvider({ children }) {
     return () => clearInterval(i);
   }, [refresh]);
 
-  const alerts = events.filter(e => e.alert);
   const unread = alerts.filter(a => a.id > seen).length;
+  const topAlert = alerts.length ? alerts[0].id : 0;
   const markSeen = useCallback(() => {
-    const top = alerts.length ? alerts[0].id : 0;
-    if (top > seen) { setSeenState(top); try { localStorage.setItem(SEEN_KEY, String(top)); } catch { /* ignore */ } }
-  }, [alerts, seen]);
+    if (topAlert > seen) { setSeenState(topAlert); try { localStorage.setItem(SEEN_KEY, String(topAlert)); } catch { /* ignore */ } }
+  }, [topAlert, seen]);
 
   return <Ctx.Provider value={{ doors, events, alerts, unread, markSeen, ready, offset, refresh, mutate, patchDoor }}>{children}</Ctx.Provider>;
 }
