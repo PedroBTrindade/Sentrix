@@ -2,6 +2,7 @@ CREATE TABLE IF NOT EXISTS users(id SERIAL PRIMARY KEY, name TEXT NOT NULL, emai
 CREATE TABLE IF NOT EXISTS locks(code TEXT PRIMARY KEY, name TEXT NOT NULL, place TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS doors(id SERIAL PRIMARY KEY, user_id INT REFERENCES users(id) ON DELETE CASCADE, code TEXT REFERENCES locks(code), name TEXT, place TEXT,
   locked BOOLEAN DEFAULT true, open BOOLEAN DEFAULT false, unlock_until TIMESTAMPTZ, bat INT DEFAULT 80, emerg BOOLEAN DEFAULT false,
-  bat_at TIMESTAMPTZ DEFAULT now(), low_sent BOOLEAN DEFAULT false, UNIQUE(user_id, code));
+  bat_at TIMESTAMPTZ DEFAULT now(), low_sent BOOLEAN DEFAULT false, dead_sent BOOLEAN DEFAULT false, UNIQUE(user_id, code));
 CREATE TABLE IF NOT EXISTS events(id SERIAL PRIMARY KEY, user_id INT REFERENCES users(id) ON DELETE CASCADE, door_id INT, who TEXT, type TEXT, text TEXT, alert BOOLEAN DEFAULT false, created_at TIMESTAMPTZ DEFAULT now());
+ALTER TABLE doors ADD COLUMN IF NOT EXISTS dead_sent BOOLEAN DEFAULT false;
 INSERT INTO locks VALUES('PRI-1001','Porta Principal','Entrada'),('GAR-2305','Porta Garagem','Garagem'),('ESC-4821','Porta Escritório','2º Andar') ON CONFLICT DO NOTHING;
