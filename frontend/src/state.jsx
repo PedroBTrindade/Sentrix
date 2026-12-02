@@ -16,6 +16,7 @@ export function EstadoProvider({ children }) {
   const [events, setEvents] = useState([]);
   const [alerts, setAlerts] = useState([]);
   const [ready, setReady] = useState(false);
+  const [failed, setFailed] = useState(false);
   const [offset, setOffset] = useState(0); // relógio do servidor - relógio local
   const [seen, setSeenState] = useState(readSeen);
   const lastAlert = useRef(null);
@@ -31,13 +32,14 @@ export function EstadoProvider({ children }) {
       setEvents(e.events);
       setAlerts(e.alerts);
       setReady(true);
+      setFailed(false);
       // Toast para cada alerta novo (o primeiro carregamento só marca o ponto de partida).
       const top = e.alerts.length ? e.alerts[0].id : 0;
       if (lastAlert.current !== null) {
         e.alerts.filter(x => x.id > lastAlert.current).reverse().forEach(x => notify(toastType(x.type), x.text));
       }
       lastAlert.current = Math.max(lastAlert.current ?? 0, top);
-    } catch { /* 401 é tratado no api.js; falha de rede tenta de novo no próximo ciclo */ }
+    } catch { if (mine === epoch.current) setFailed(true); /* 401 é tratado no api.js; tenta de novo no próximo ciclo */ }
   }, [notify]);
 
   /** Roda uma ação (POST/DELETE) e depois ressincroniza com o servidor, mesmo se der erro. */
@@ -62,5 +64,5 @@ export function EstadoProvider({ children }) {
     if (topAlert > seen) { setSeenState(topAlert); try { localStorage.setItem(SEEN_KEY, String(topAlert)); } catch { /* ignore */ } }
   }, [topAlert, seen]);
 
-  return <Ctx.Provider value={{ doors, events, alerts, unread, markSeen, ready, offset, refresh, mutate, patchDoor }}>{children}</Ctx.Provider>;
+  return <Ctx.Provider value={{ doors, events, alerts, unread, markSeen, ready, failed, offset, refresh, mutate, patchDoor }}>{children}</Ctx.Provider>;
 }
