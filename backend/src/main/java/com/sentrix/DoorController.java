@@ -45,8 +45,13 @@ class DoorController {
     private void saveFlags(Door d) {
         jdbc.update("UPDATE doors SET low_sent=?,dead_sent=? WHERE id=?", d.lowSent, d.deadSent, d.id);
     }
-    private static final RowMapper<EventView> EV = (rs, i) -> new EventView(rs.getLong("id"), rs.getObject("door_id", Long.class),
-        rs.getString("who"), rs.getString("type"), rs.getString("text"), rs.getBoolean("alert"), rs.getTimestamp("created_at").toInstant(), rs.getString("door"));
+    private static final RowMapper<EventView> EV = (rs, i) -> {
+        // door_id é INT e pode ser NULL: o driver do Postgres não converte int4 -> Long em getObject(..., Long.class).
+        long did = rs.getLong("door_id");
+        Long doorId = rs.wasNull() ? null : did;
+        return new EventView(rs.getLong("id"), doorId, rs.getString("who"), rs.getString("type"), rs.getString("text"),
+            rs.getBoolean("alert"), rs.getTimestamp("created_at").toInstant(), rs.getString("door"));
+    };
     private java.util.List<EventView> events(long uid, boolean onlyAlerts) {
         return jdbc.query("SELECT e.id,e.door_id,e.who,e.type,e.text,e.alert,e.created_at,d.name AS door FROM events e "
             + "LEFT JOIN doors d ON d.id=e.door_id WHERE e.user_id=? " + (onlyAlerts ? "AND e.alert " : "") + "ORDER BY e.id DESC LIMIT 40", EV, uid);
