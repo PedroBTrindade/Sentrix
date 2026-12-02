@@ -16,12 +16,12 @@ import java.util.Map;
 @RequestMapping("/api")
 class DoorController {
     static class Door {
-        long id; String code, name, place; boolean locked, open, emerg, lowSent; int bat; Instant until, batAt;
+        long id; String code, name, place; boolean locked, open, emerg, lowSent, deadSent; int bat; Instant until, batAt;
     }
     private static final RowMapper<Door> MAP = (rs, i) -> {
         Door d = new Door();
         d.id = rs.getLong("id"); d.code = rs.getString("code"); d.name = rs.getString("name"); d.place = rs.getString("place");
-        d.locked = rs.getBoolean("locked"); d.open = rs.getBoolean("open"); d.emerg = rs.getBoolean("emerg"); d.lowSent = rs.getBoolean("low_sent");
+        d.locked = rs.getBoolean("locked"); d.open = rs.getBoolean("open"); d.emerg = rs.getBoolean("emerg"); d.lowSent = rs.getBoolean("low_sent"); d.deadSent = rs.getBoolean("dead_sent");
         d.bat = rs.getInt("bat"); d.batAt = rs.getTimestamp("bat_at").toInstant();
         Timestamp t = rs.getTimestamp("unlock_until"); d.until = t == null ? null : t.toInstant();
         return d;
@@ -41,6 +41,16 @@ class DoorController {
         jdbc.update("UPDATE doors SET locked=?,open=?,unlock_until=?,bat=?,emerg=?,bat_at=?,low_sent=? WHERE id=?",
             d.locked, d.open, d.until == null ? null : Timestamp.from(d.until), d.bat, d.emerg, Timestamp.from(d.batAt), d.lowSent, d.id);
     }
+    /** Só os avisos já enviados: não sobrescreve aberta/trancada de uma ação concorrente. */
+    private void saveFlags(Door d) {
+        jdbc.update("UPDATE doors SET low_sent=?,dead_sent=? WHERE id=?", d.lowSent, d.deadSent, d.id);
+    }
+    private static final RowMapper<EventView> EV = (rs, i) -> new EventView(rs.getLong("id"), rs.getObject("door_id", Long.class),
+        rs.getString("who"), rs.getString("type"), rs.getString("text"), rs.getBoolean("alert"), rs.getTimestamp("created_at").toInstant(), rs.getString("door"));
+    private java.util.List<EventView> events(long uid, boolean onlyAlerts) {
+        return jdbc.query("SELECT e.id,e.door_id,e.who,e.type,e.text,e.alert,e.created_at,d.name AS door FROM events e "
+            + "LEFT JOIN doors d ON d.id=e.door_id WHERE e.user_id=? " + (onlyAlerts ? "AND e.alert " : "") + "ORDER BY e.id DESC LIMIT 40", EV, uid);
+    }
     private void ev(long uid, Long doorId, String who, String type, String text, boolean alert) {
         jdbc.update("INSERT INTO events(user_id,door_id,who,type,text,alert) VALUES(?,?,?,?,?,?)", uid, doorId, who, type, text, alert);
     }
@@ -57,19 +67,17 @@ class DoorController {
         var doors = new ArrayList<DoorView>();
         for (Door d : jdbc.query("SELECT * FROM doors WHERE user_id=? ORDER BY id", MAP, uid)) {
             norm(d);
-            if (d.bat <= 20 && !d.lowSent) {
-                d.lowSent = true; save(d);
-                ev(uid, d.id, name, "warn", "Bateria baixa em " + d.name + ": " + d.bat + "%. Restaure a energia da rede.", true);
-            } else if (d.bat > 20 && d.lowSent) { d.lowSent = false; save(d); }
+            // Avisos de energia: cada um dispara uma vez ao cruzar o limite e rearma quando a situação normaliza.
+            boolean low = d.bat <= 20, dead = noPower(d);
+            boolean lowEv = low && !d.lowSent, deadEv = dead && !d.deadSent;
+            if (low != d.lowSent || dead != d.deadSent) { d.lowSent = low; d.deadSent = dead; saveFlags(d); }
+            if (lowEv) ev(uid, d.id, name, "warn", "Bateria baixa em " + d.name + ": " + d.bat + "%. Restaure a energia da rede.", true);
+            if (deadEv) ev(uid, d.id, name, "danger", "Sem energia em " + d.name + ": a bateria acabou. Use a abertura manual.", true);
             doors.add(new DoorView(d.id, d.code, d.name, d.place, d.open, d.locked, d.bat, d.emerg,
-                d.until == null ? null : d.until.toEpochMilli(), noPower(d)));
+                d.until == null ? null : d.until.toEpochMilli(), dead));
         }
-        var events = jdbc.query("""
-            SELECT e.id,e.door_id,e.who,e.type,e.text,e.alert,e.created_at,d.name AS door FROM events e
-            LEFT JOIN doors d ON d.id=e.door_id WHERE e.user_id=? ORDER BY e.id DESC LIMIT 40""",
-            (rs, i) -> new EventView(rs.getLong("id"), rs.getObject("door_id", Long.class), rs.getString("who"), rs.getString("type"), rs.getString("text"),
-                rs.getBoolean("alert"), rs.getTimestamp("created_at").toInstant(), rs.getString("door")), uid);
-        return new Estado(System.currentTimeMillis(), doors, events);
+        // "alerts" separado: alertas antigos não somem da lista quando chegam muitos eventos comuns.
+        return new Estado(System.currentTimeMillis(), doors, events(uid, false), events(uid, true));
     }
 
     @PostMapping("/portas")
@@ -114,7 +122,10 @@ class DoorController {
         if (d.locked && !d.open) {
             ev(uid, d.id, name, "tentativa", "Tentativa de abrir " + d.name + " trancada.", false);
             Integer n = jdbc.queryForObject("SELECT count(*) FROM events WHERE door_id=? AND type='tentativa' AND created_at>now()-interval '6 seconds'", Integer.class, d.id);
-            if (n != null && n == 3) ev(uid, d.id, name, "danger", "ALERTA: várias tentativas de abrir " + d.name + " trancada!", true);
+            Integer recent = jdbc.queryForObject("SELECT count(*) FROM events WHERE door_id=? AND type='suspeita' AND created_at>now()-interval '30 seconds'", Integer.class, d.id);
+            // 3+ tentativas em 6 s = atividade suspeita (no máximo um alerta a cada 30 s por porta)
+            if (n != null && n >= 3 && recent != null && recent == 0)
+                ev(uid, d.id, name, "suspeita", "Atividade suspeita: " + n + " tentativas de abrir " + d.name + " trancada em poucos segundos.", true);
             return Map.of("negado", true);
         }
         d.open = !d.open; save(d);

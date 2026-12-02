@@ -23,5 +23,5 @@ public class Dto {
     public record DoorView(long id, String code, String name, String place, boolean open, boolean locked,
                            int bat, boolean emerg, Long until, boolean noPower) {}
     public record EventView(long id, Long doorId, String who, String type, String text, boolean alert, Instant createdAt, String door) {}
-    public record Estado(long now, List<DoorView> doors, List<EventView> events) {}
+    public record Estado(long now, List<DoorView> doors, List<EventView> events, List<EventView> alerts) {}
 }
