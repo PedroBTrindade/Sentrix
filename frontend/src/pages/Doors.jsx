@@ -10,7 +10,7 @@ const DEMO_CODE = 'ESC-4821';
 
 export default function Doors() {
   const { user } = useAuth();
-  const { doors, ready, refresh } = useEstado();
+  const { doors, ready, failed, refresh } = useEstado();
   const notify = useToast();
   const [adding, setAdding] = useState(false);
   const [code, setCode] = useState('');
@@ -35,7 +35,8 @@ export default function Doors() {
       <h2>Minhas Portas</h2>
       <p className="mut" style={{ marginTop: -6 }}>Bem-vindo de volta, {user.name}</p>
 
-      {!ready && <div className="card mut">Carregando portas…</div>}
+      {!ready && !failed && <div className="card mut">Carregando portas…</div>}
+      {!ready && failed && <div className="card err">Não foi possível carregar as portas. O servidor pode estar iniciando ou com erro; tentando de novo…</div>}
       {ready && doors.length === 0 && <div className="card mut">Nenhuma porta cadastrada. Adicione uma abaixo.</div>}
 
       {doors.map(d => (
