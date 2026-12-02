@@ -1,5 +1,6 @@
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import Logo from './Logo.jsx';
+import Banners from './Banners.jsx';
 import { useTheme } from '../theme.jsx';
 import { EstadoProvider, useEstado } from '../state.jsx';
 
@@ -22,7 +23,7 @@ function Shell() {
           {minBat !== null && <span className="chip">{(emerg ? '⚡ ' : '🔋 ') + minBat + '%'}</span>}
         </div>
       </div>
-      <main><Outlet /></main>
+      <main><Banners doors={doors} /><Outlet /></main>
       <nav className="nav">
         <NavLink to="/" end className={({ isActive }) => (isActive ? 'on' : '')}>🛡 Portas</NavLink>
         <NavLink to={simTo} className={() => (simActive ? 'on' : '')}>🚪 Simulação</NavLink>
