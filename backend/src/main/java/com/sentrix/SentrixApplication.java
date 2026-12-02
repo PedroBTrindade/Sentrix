@@ -39,6 +39,8 @@ public class SentrixApplication {
     @Bean
     CommandLineRunner seed(Users users, JdbcTemplate jdbc) {
         return a -> {
+            // Migração idempotente: garante a coluna nova mesmo que o schema.sql não tenha sido reaplicado.
+            jdbc.execute("ALTER TABLE doors ADD COLUMN IF NOT EXISTS dead_sent BOOLEAN DEFAULT false");
             Integer n = jdbc.queryForObject("SELECT count(*) FROM users WHERE email='demo@sentrix.com'", Integer.class);
             if (n != null && n == 0) users.create("Usuário Demo", "demo@sentrix.com", "123456");
         };
